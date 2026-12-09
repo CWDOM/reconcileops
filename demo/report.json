@@ -1,0 +1,103 @@
+{
+  "metadata": {
+    "bank_sha256": "a434b3d2356081b9022db9fcbb95e3196cd7eb85d7249628e54453adae48ffb2",
+    "exception_count_definition": "Includes invalid-row findings and transaction-level findings; not a count of unique transactions",
+    "ledger_sha256": "0a3853d5a05d911a4751ec045b76b1d1ae5d7b226baac2110454246125c82d34",
+    "matching_policy": "Exact case-sensitive transaction ID; same currency and signed amount; duplicates blocked"
+  },
+  "rows": [
+    {
+      "detail": "Missing or malformed fields",
+      "line": 7,
+      "source": "ledger",
+      "status": "INVALID_ROW",
+      "transaction_id": "TX005"
+    },
+    {
+      "bank_amount": "120.0",
+      "bank_currency": "USD",
+      "bank_rows": 1,
+      "ledger_amount": "120.00",
+      "ledger_currency": "USD",
+      "ledger_rows": 1,
+      "status": "MATCHED",
+      "transaction_id": "TX001"
+    },
+    {
+      "bank_amount": "75.00",
+      "bank_currency": "USD",
+      "bank_rows": 1,
+      "ledger_amount": "75.25",
+      "ledger_currency": "USD",
+      "ledger_rows": 1,
+      "status": "AMOUNT_MISMATCH",
+      "transaction_id": "TX002"
+    },
+    {
+      "bank_amount": "",
+      "bank_currency": "",
+      "bank_rows": 0,
+      "ledger_amount": "9000.00",
+      "ledger_currency": "CRC",
+      "ledger_rows": 1,
+      "status": "MISSING_BANK",
+      "transaction_id": "TX003"
+    },
+    {
+      "bank_amount": "22.00",
+      "bank_currency": "USD",
+      "bank_rows": 1,
+      "ledger_amount": "",
+      "ledger_currency": "",
+      "ledger_rows": 2,
+      "status": "DUPLICATE_ID",
+      "transaction_id": "TX004"
+    },
+    {
+      "bank_amount": "8.00",
+      "bank_currency": "USD",
+      "bank_rows": 1,
+      "ledger_amount": "",
+      "ledger_currency": "",
+      "ledger_rows": 0,
+      "status": "BLOCKED_INVALID",
+      "transaction_id": "TX005"
+    },
+    {
+      "bank_amount": "-19.95",
+      "bank_currency": "EUR",
+      "bank_rows": 1,
+      "ledger_amount": "-19.95",
+      "ledger_currency": "EUR",
+      "ledger_rows": 1,
+      "status": "MATCHED",
+      "transaction_id": "TX006"
+    },
+    {
+      "bank_amount": "50.00",
+      "bank_currency": "EUR",
+      "bank_rows": 1,
+      "ledger_amount": "50.00",
+      "ledger_currency": "USD",
+      "ledger_rows": 1,
+      "status": "CURRENCY_MISMATCH",
+      "transaction_id": "TX007"
+    },
+    {
+      "bank_amount": "5.00",
+      "bank_currency": "USD",
+      "bank_rows": 1,
+      "ledger_amount": "",
+      "ledger_currency": "",
+      "ledger_rows": 0,
+      "status": "MISSING_LEDGER",
+      "transaction_id": "TX008"
+    }
+  ],
+  "summary": {
+    "duplicate_ids": 1,
+    "exceptions": 7,
+    "invalid_rows": 1,
+    "matched": 2
+  }
+}
