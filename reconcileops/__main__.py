@@ -21,7 +21,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         inputs = {args.ledger.resolve(), args.bank.resolve()}
-        if any((args.out / name).resolve() in inputs for name in ("index.html", "report.json")):
+        if any(
+            destination.resolve() in inputs
+            or (destination.exists() and any(source.exists() and destination.samefile(source)
+                                              for source in inputs))
+            for destination in (args.out / "index.html", args.out / "report.json")
+        ):
             raise ValueError("report paths must not overlap input files; choose another --out")
         result = reconcile(args.ledger.read_bytes(), args.bank.read_bytes())
         write_report(args.out, "ReconcileOps | Financial reconciliation", **result)

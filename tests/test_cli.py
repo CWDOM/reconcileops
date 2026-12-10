@@ -49,3 +49,19 @@ class TestCli(unittest.TestCase):
             self.assertIn("must not overlap", check.stderr)
             self.assertEqual(source.read_bytes(), original)
             self.assertFalse((output / "index.html").exists())
+
+    def test_report_hard_link_to_input_is_rejected(self):
+        import os
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "ledger.csv"
+            original = LEDGER.read_bytes()
+            source.write_bytes(original)
+            try:
+                os.link(source, root / "report.json")
+            except OSError as exc:
+                self.skipTest(f"hard links unavailable: {exc}")
+            result = self.invoke(source, BANK, "--out", root)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertEqual(source.read_bytes(), original)
+            self.assertFalse((root / "index.html").exists())
