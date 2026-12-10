@@ -1,60 +1,85 @@
 # ReconcileOps
 
-A dependency-free Python reconciliation engine for comparing a ledger with a bank export and producing a searchable browser report plus JSON audit evidence. All bundled data is synthetic. This is a portfolio MVP, not a production payment system.
+ReconcileOps compares a ledger CSV with a bank CSV and shows which transactions agree and which need review. Use it during a period close, to validate an import, or to produce a reproducible exceptions report. It runs locally and does not connect to a bank, post entries, or send data over the network.
 
-## Quick start (Python 3.11+)
+## Install
 
-```bash
-python -m reconcileops examples/ledger.csv examples/bank.csv --out output
-python -m unittest discover -s tests -v
+Requires Python 3.11 or newer. There are no third-party runtime dependencies.
+
+Install the wheel from [GitHub Releases](https://github.com/CWDOM/reconcileops/releases) in an isolated environment with [pipx](https://pipx.pypa.io/):
+
+```sh
+pipx install https://github.com/CWDOM/reconcileops/releases/download/v0.1.0/cwdom_reconcileops-0.1.0-py3-none-any.whl
+reconcileops --help
 ```
 
-Open `output/index.html` in your browser. A generated example is in `demo/`.
+For a specific version, download its wheel from the corresponding release instead. To install from a source checkout, run `python -m pip install .`. The equivalent module command is `python -m reconcileops`.
 
-## Why this exists
+## Reconcile two exports
 
-Finance teams must find missing entries, incorrect amounts, duplicates, currency mismatches, and malformed records before closing a period. A matching total alone is not sufficient evidence that individual transactions are correct.
+1. Export the **same period** from both sources and make sure both use the same sign convention.
+2. Save both as comma-separated UTF-8 files. Map the two systems' common reference to `transaction_id`. The header names must match exactly, but their order may vary.
+3. Use a separate output directory per run so you keep historical reports.
 
-## Input contract
+| Column | Rule |
+| --- | --- |
+| `transaction_id` | Required and unique within each file. Whitespace at the ends is trimmed; matching is case-sensitive. |
+| `currency` | Three-letter code: USD, EUR, or CRC. Lowercase codes are normalized. |
+| `amount` | Signed number with a decimal point and up to two fractional digits; integers are accepted. Do not use separators, currency symbols, or scientific notation. |
 
-UTF-8 CSV with columns `transaction_id,currency,amount`. IDs are trimmed and case-sensitive; signed amounts use a decimal point and at most two fractional digits. USD, EUR and CRC are supported. Both inputs must use the same sign convention. Each ID must be unique per input. No currency conversion, tolerance matching, or fuzzy matching. Additional columns are ignored; malformed rows are flagged, and any identifiable malformed ID is blocked. Invalid schemas and structurally broken CSV files fail the run rather than guessing.
+Named additional columns are ignored after checking row structure. Extra cells without headers or rows missing cells are invalid. Structurally broken CSVs, missing required headers, or duplicate headers stop the run.
 
-## Architecture
-
-```mermaid
-flowchart LR
- A[Ledger CSV] --> C[Strict parser]
- B[Bank CSV] --> C
- C --> D[Group by transaction ID]
- D --> E[Exact reconciliation rules]
- E --> F[JSON evidence]
- E --> G[Searchable HTML report]
+```sh
+reconcileops ledger.csv bank.csv --out reports/period-close
 ```
 
-- `engine.py`: parsing, decimal amounts, grouped lookup, deterministic status classification; no presentation code.
-- `report.py`: escaped HTML and machine-readable JSON, atomic replacement per output file.
-- `__main__.py`: command-line orchestration.
-- `tests/`: unit tests for exact decimal handling, duplicates, invalid data, missing records, repeatability and HTML escaping.
+Open `reports/period-close/index.html` in your browser to filter the findings, or read `report.json` in the same directory for automation. The JSON includes run totals, individual results, and SHA-256 digests of the exact inputs. Digests identify input bytes but do not authenticate the source.
 
-The two datasets are indexed by ID, giving O(n+m) expected grouping cost and O(k log k) for sorting k distinct IDs to keep output stable. Memory is O(n+m); this MVP loads files in memory. SHA-256 fingerprints identify the exact input bytes. They do not prove data authenticity. Exceptions counts findings, not distinct transactions.
+### Interpret the results
 
-## Docker and CI
+| Status | Meaning |
+| --- | --- |
+| `MATCHED` | One row on each side, with the same currency and exact signed amount. |
+| `MISSING_BANK` | The ID appears only in the ledger. |
+| `MISSING_LEDGER` | The ID appears only in the bank export. |
+| `AMOUNT_MISMATCH` | Both sides have the same currency but amounts differ. |
+| `CURRENCY_MISMATCH` | The currencies differ. Amounts are not compared across currencies. |
+| `DUPLICATE_ID` | More than one valid row with the ID appears on at least one side. |
+| `INVALID_ROW` | The input record is malformed; the report identifies its source and line. |
+| `BLOCKED_INVALID` | A malformed record named this ID, so other rows cannot cause a false match. |
 
-```bash
+An identifiable malformed row can produce both an `INVALID_ROW` and a `BLOCKED_INVALID` finding, so the exception count is not a count of distinct transactions.
+
+For a pipeline gate, use `--fail-on-exceptions`. Exit codes: **0** = reports generated, regardless of findings unless the gate is enabled; **1** = input or output failure; **2** = invalid command-line arguments; **3** = reports generated but unresolved findings remain and the gate is enabled. Do not use reports from a failed run as evidence of completion.
+
+## Try the included example
+
+Run from this repository's checkout:
+
+```sh
+reconcileops examples/ledger.csv examples/bank.csv --out output/example
+```
+
+The synthetic exports yield two matches and seven findings, including one malformed row and one duplicate-ID finding. See the bundled [JSON report](demo/report.json) or download and open [the HTML report](demo/index.html) locally.
+
+## Run in a container
+
+From a source checkout, this example uses the bundled synthetic CSVs and keeps the output outside the container:
+
+```sh
 docker build -t reconcileops .
-docker run --rm reconcileops examples/ledger.csv examples/bank.csv
+mkdir -p output
+docker run --rm --user "$(id -u):$(id -g)" \
+  --mount "type=bind,source=$PWD/output,target=/results" \
+  reconcileops examples/ledger.csv examples/bank.csv --out /results
 ```
 
-For persistent output mount a writable directory owned by UID 10001 at `/app/output`. GitHub Actions configuration runs unit tests on Python 3.11–3.13. Docker and remote CI have not been executed in the authoring environment.
+The host output directory must be writable by the user running the container. To reconcile your own exports, mount their directory read-only and pass the container-side paths.
 
-## Demo and validation
+## Operational limits
 
-The bundled demo produces 2 matched IDs, 7 exception findings, 1 malformed row and 1 duplicate-ID finding. Twelve unit tests passed locally at the initial build. Reproduce them rather than treating this as independent certification.
+ReconcileOps uses exact ID, currency, and amount comparisons. It does not guess matches, normalize signs, convert currencies, post journals, or adjust data. It reads both inputs into memory; use it for files that fit comfortably on the machine running it. It replaces each report atomically, but the HTML and JSON are not committed as a pair. Keep real exports and generated reports private: report rows contain IDs, currencies, and amounts.
 
-## Limitations and next steps
+## Develop and test
 
-No authenticated multiuser service, database, Excel importer, ledger posting, streaming ingestion or persistent run history. Each output file is replaced atomically, but the two-file report is not one transaction. For production, add a run manifest and staging directory, access controls, encrypted storage, schema versioning, database-backed reconciliation history and resource limits. Never publish real financial exports.
-
-## Interview defense
-
-Be ready to explain exact matching vs fuzzy matching, Decimal vs float, duplicate quarantine vs silent deduplication, exception counts, time/space complexity, atomic writes, and what happens after a malformed input or interrupted output write. This project was initially generated with AI assistance; personally review and extend it before claiming ownership of particular engineering decisions.
+The core reconciliation rules live in `reconcileops/engine.py`. Presentation and atomic file writes are in `reconcileops/report.py`. Run `python -m unittest discover -s tests -v` from the repository root. Share only synthetic or anonymized data when reporting an issue.

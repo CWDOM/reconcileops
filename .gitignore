@@ -3,3 +3,9 @@ __pycache__/
 .venv/
 output/
 *.pyc
+
+# Local packaging output
+/dist/
+/build/
+/*.egg-info/
+/.venv/

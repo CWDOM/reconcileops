@@ -1,0 +1,75 @@
+name: Build and publish release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - pyproject.toml
+      - .github/workflows/release.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: public-package-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m unittest discover -s tests -v
+      - name: Build wheel
+        run: python -m pip wheel --no-deps --wheel-dir dist .
+      - name: Smoke test the installed wheel
+        run: |
+          python -m venv "$RUNNER_TEMP/release-smoke"
+          . "$RUNNER_TEMP/release-smoke/bin/activate"
+          python -m pip install --no-deps dist/*.whl
+          python scripts/smoke_install.py
+      - name: Record release metadata and checksum
+        id: metadata
+        run: |
+          python -c 'import tomllib; print("version=" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])' >> "$GITHUB_OUTPUT"
+          (cd dist && sha256sum *.whl > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-wheel
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-wheel
+          path: dist
+      - name: Publish installable package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; bump the version to publish new artifacts."
+            exit 0
+          fi
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          gh release create "$tag" dist/*.whl dist/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" \
+            --notes 'Installable Python wheel for Python 3.11+. The built wheel passed a fresh install and CLI smoke test. See the repository README for usage.'

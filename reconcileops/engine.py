@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 
 REQUIRED = {'transaction_id', 'currency', 'amount'}
-CURRENCIES = {'USD', 'EUR', 'CRC'}  # MVP supports two-decimal monetary inputs.
+CURRENCIES = {'USD', 'EUR', 'CRC'}  # Supported input currencies use at most two decimal places.
 AMOUNT = re.compile(r'-?[0-9]{1,15}(?:\.[0-9]{1,2})?\Z')
 
 @dataclass(frozen=True)
